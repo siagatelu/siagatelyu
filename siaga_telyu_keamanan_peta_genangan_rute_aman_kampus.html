@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SIAGA TELYU — Keamanan & Pemantauan Genangan Kampus</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif']
+          },
+          colors: {
+            navy: {
+              950: '#061026',
+              900: '#0B1938',
+              800: '#132752',
+              700: '#1D3B7A'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { --navy: #0B1938; --red: #E11D48; }
+    body { font-family: 'Inter', sans-serif; background: #F4F7FB; color: #0F172A; }
+    h1, h2, h3, .font-heading { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .leaflet-container { font-family: 'Inter', sans-serif; z-index: 10; }
+    .fade-in { animation: fadeIn .22s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @keyframes pulseRing { 0% { transform: scale(0.9); opacity: 0.8; } 70% { transform: scale(1.7); opacity: 0; } 100% { opacity: 0; } }
+    .flood-pulse { animation: pulseRing 2s infinite; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 99px; }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- Toast Notifikasi Global -->
+  <div id="toast" class="fixed top-5 right-5 z-[9999] hidden max-w-sm rounded-2xl px-4 py-3 text-sm font-semibold shadow-2xl"></div>
+
+  <!-- =======================================================================
+       HALAMAN AUTENTIKASI (LOGIN & REGISTRASI MAHASISWA)
+  ======================================================================== -->
+  <div id="auth-shell" class="min-h-screen bg-navy-950 relative overflow-hidden flex flex-col">
+    <svg class="absolute inset-0 w-full h-full opacity-25 pointer-events-none" viewBox="0 0 1440 900" fill="none" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+          <path d="M60 0H0V60" stroke="#60A5FA" stroke-opacity=".35"/>
+        </pattern>
+      </defs>
+      <rect width="1440" height="900" fill="url(#grid)"/>
+      <path d="M-80 680C260 660 480 510 790 520c290 10 470-110 730-130" stroke="#60A5FA" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <path d="M120-40l190 420 370 40 410-180 270 350M240 920l180-340 470 30 290 270" stroke="#93C5FD" stroke-width="1.5"/>
+      <circle cx="680" cy="420" r="220" stroke="#3B82F6" stroke-width="1" stroke-dasharray="5 5"/>
+      <circle cx="680" cy="420" r="7" fill="#E11D48"/>
+    </svg>
+
+    <header class="relative z-10 max-w-7xl w-full mx-auto px-5 py-5 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center">
+          <i data-lucide="shield-check" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <p class="font-heading font-extrabold text-white tracking-wider">SIAGA TELYU</p>
+          <p class="text-[10px] text-slate-400">CAMPUS SECURITY, FLOOD MAP & SAFE ROUTE</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-2 rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-xs text-white">
+        <span class="h-2 w-2 rounded-full bg-emerald-400"></span> Sistem Siaga & Pantau Genangan 24/7
+      </div>
+    </header>
+
+    <main class="relative z-10 flex-1 flex items-center justify-center px-5 py-8">
+      <div class="w-full max-w-md">
+        <!-- Card Login -->
+        <div id="login-card" class="bg-white rounded-3xl border border-slate-200 p-7 sm:p-9 shadow-2xl fade-in">
+          <div class="text-center mb-7">
+            <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-navy-900 text-white shadow-lg">
+              <i data-lucide="shield" class="w-8 h-8"></i>
+            </div>
+            <span class="mb-2 inline-block rounded-full bg-slate-100 px-3 py-1 text-[11px] font-extrabold tracking-widest text-navy-900">SIAGA TELYU</span>
+            <h1 class="text-2xl font-extrabold text-navy-950">Selamat Datang</h1>
+            <p class="mt-1.5 text-sm text-slate-500">Akses peta keamanan, pantau genangan air, dan rute aman kampus.</p>
+          </div>
+          <form id="login-form" class="space-y-4">
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-slate-700" for="login-id">Email Institusi atau NIM</label>
+              <div class="relative">
+                <i data-lucide="user-check" class="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400"></i>
+                <input id="login-id" required value="mahasiswa@student.telkomuniversity.ac.id" placeholder="nama@student.telkomuniversity.ac.id" class="w-full rounded-xl border border-slate-300 bg-slate-50 py-3 pl-10 pr-4 text-sm focus:border-navy-800 focus:outline-none">
+              </div>
+            </div>
+            <div>
+              <div class="mb-1.5 flex justify-between">
+                <label class="text-xs font-bold text-slate-700" for="login-password">Password</label>
+                <button type="button" onclick="showToast('Link reset password dikirim ke email SSO Anda (Simulasi)')" class="text-xs font-semibold text-navy-700 hover:underline">Lupa password?</button>
+              </div>
+              <div class="relative">
+                <i data-lucide="lock" class="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400"></i>
+                <input id="login-password" type="password" required value="telkom123" placeholder="Masukkan password" class="w-full rounded-xl border border-slate-300 bg-slate-50 py-3 pl-10 pr-11 text-sm focus:border-navy-800 focus:outline-none">
+                <button type="button" onclick="togglePassword()" class="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-600">
+                  <i id="eye" data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked class="h-4 w-4 rounded accent-navy-900"> Ingat saya pada perangkat ini
+            </label>
+            <button class="flex w-full items-center justify-center gap-2 rounded-xl bg-navy-900 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-navy-800">
+              Masuk ke Dashboard <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </form>
+          <div class="mt-6 border-t border-slate-100 pt-5 text-center text-xs text-slate-500">
+            Mahasiswa baru? <button type="button" onclick="showRegister()" class="ml-1 font-bold text-navy-800 underline">Registrasi Akun Mahasiswa</button>
+          </div>
+        </div>
+
+        <!-- Card Registrasi -->
+        <div id="register-card" class="hidden bg-white rounded-3xl border border-slate-200 p-7 shadow-2xl fade-in">
+          <button onclick="showLogin()" class="mb-5 flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-navy-900">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke Login
+          </button>
+          <h2 class="text-xl font-extrabold text-navy-950">Registrasi Mahasiswa</h2>
+          <p class="mt-1 mb-5 text-xs text-slate-500">Daftarkan identitas untuk mengakses layanan SIAGA TELYU.</p>
+          <form id="register-form" class="space-y-3">
+            <input required placeholder="Nama Lengkap" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-navy-800 focus:outline-none">
+            <div class="grid grid-cols-2 gap-3">
+              <input required placeholder="NIM" class="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-navy-800 focus:outline-none">
+              <input required type="email" placeholder="Email institusi" class="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-navy-800 focus:outline-none">
+            </div>
+            <input required type="password" placeholder="Password (minimal 6 karakter)" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-navy-800 focus:outline-none">
+            <button class="w-full rounded-xl bg-navy-900 py-3 text-sm font-bold text-white hover:bg-navy-800 transition">Daftar Akun Mahasiswa</button>
+          </form>
+        </div>
+      </div>
+    </main>
+
+    <footer class="relative z-10 mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-1 border-t border-white/10 px-5 py-4 text-[11px] text-slate-400 sm:flex-row">
+      <span>Direktorat Keamanan, Ketertiban & Mitigasi Lingkungan — Telkom University</span>
+      <span>SIAGA TELYU Integrated Campus System (Data Simulasi)</span>
+    </footer>
+  </div>
+
+  <!-- =======================================================================
+       DASHBOARD UTAMA SIAGA TELYU
+  ======================================================================== -->
+  <div id="dashboard-shell" class="hidden min-h-screen bg-[#F4F7FB] lg:flex">
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 z-40 hidden bg-slate-950/60 backdrop-blur-xs lg:hidden"></div>
+
+    <!-- Sidebar Navigasi -->
+    <aside class="fixed z-50 flex h-screen w-72 -translate-x-full flex-col justify-between border-r border-white/10 bg-navy-950 text-white transition-transform duration-200 lg:sticky lg:top-0 lg:translate-x-0" id="sidebar">
+      <div class="overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-white/10 px-6 py-5">
+          <div class="flex items-center gap-3">
+            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10">
+              <i data-lucide="shield-check" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-sm font-extrabold tracking-wider">SIAGA TELYU</p>
+              <span class="mt-1 inline-block rounded bg-navy-800 px-2 py-0.5 text-[10px] font-bold text-blue-200">MAHASISWA</span>
+            </div>
+          </div>
+          <button onclick="toggleSidebar(false)" class="lg:hidden text-slate-300 hover:text-white">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <nav class="space-y-1 p-4">
+          <p class="px-4 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Menu Utama</p>
+          <button onclick="showView('beranda')" data-nav="beranda" class="nav-btn flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold bg-navy-800 text-white">
+            <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Beranda
+          </button>
+          <button onclick="showView('peta')" data-nav="peta" class="nav-btn flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-white/10">
+            <i data-lucide="map" class="w-4 h-4"></i> Peta Keamanan & Genangan
+          </button>
+          <button onclick="showView('rute')" data-nav="rute" class="nav-btn flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-white/10">
+            <span class="flex items-center gap-3"><i data-lucide="navigation" class="w-4 h-4 text-sky-400"></i> Rute Aman (Anti-Genangan)</span>
+            <span class="rounded-full bg-sky-500/20 px-2 py-0.5 text-[9px] font-bold text-sky-300">BARU</span>
+          </button>
+          <button onclick="showView('transportasi')" data-nav="transportasi" class="nav-btn flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-white/10">
+            <i data-lucide="bus" class="w-4 h-4 text-emerald-400"></i> Transportasi Umum & TUC
+          </button>
+
+          <p class="px-4 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Pelaporan & Darurat</p>
+          <button onclick="showView('lapor')" data-nav="lapor" class="nav-btn flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-white/10">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400"></i> Lapor Genangan & Kejadian
+          </button>
+          <button onclick="showView('riwayat')" data-nav="riwayat" class="nav-btn flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-white/10">
+            <i data-lucide="history" class="w-4 h-4"></i> Riwayat Laporan
+          </button>
+          <button onclick="showView('darurat')" data-nav="darurat" class="nav-btn flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-white/10">
+            <i data-lucide="phone-call" class="w-4 h-4"></i> Informasi Darurat
+          </button>
+        </nav>
+      </div>
+
+      <div class="border-t border-white/10 bg-navy-900/50 p-4">
+        <div class="mb-3 flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-700 text-sm font-bold">ST</div>
+          <div class="min-w-0">
+            <p id="sidebar-name" class="truncate text-xs font-bold">Mahasiswa Tel-U</p>
+            <p class="text-[11px] text-slate-400">Mahasiswa Aktif</p>
+          </div>
+        </div>
+        <button onclick="logout()" class="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 py-2.5 text-xs font-bold text-rose-200 hover:bg-rose-600 hover:text-white transition">
+          <i data-lucide="log-out" class="w-4 h-4"></i> Keluar dari Sistem
+        </button>
+      </div>
+    </aside>
+
+    <!-- Area Konten Utama -->
+    <div class="min-w-0 flex-1 flex flex-col">
+      <!-- Top Navbar -->
+      <header class="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 backdrop-blur-md px-4 sm:px-8">
+        <div class="flex items-center gap-3">
+          <button onclick="toggleSidebar(true)" class="rounded-xl border border-slate-200 p-2 lg:hidden hover:bg-slate-50">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div>
+            <h2 id="view-title" class="text-base font-bold text-navy-950 sm:text-lg">Beranda Mahasiswa</h2>
+            <p class="hidden text-xs text-slate-500 sm:block">Sistem Informasi Keamanan & Pemantauan Genangan Telkom University</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+            <i data-lucide="cloud-rain" class="w-3.5 h-3.5"></i> 4 Titik Genangan (Simulasi)
+          </span>
+          <div class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700">
+            <span class="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-600"></span> Siaga 24/7
+          </div>
+        </div>
+      </header>
+
+      <main class="mx-auto w-full max-w-7xl flex-1 space-y-6 p-4 sm:p-8">
+
+        <!-- =================================================================
+             1. VIEW BERANDA
+        ================================================================== -->
+        <section id="view-beranda" class="dashboard-view space-y-6 fade-in">
+          <!-- Hero Banner -->
+          <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-navy-950 via-navy-900 to-navy-800 p-6 text-white shadow-xl sm:p-8">
+            <div class="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+              <div>
+                <span class="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-blue-100">
+                  <i data-lucide="shield-check" class="h-3.5 w-3.5 text-emerald-400"></i> Kampus Terpantau • Data Simulasi Aktif
+                </span>
+                <h1 id="welcome-name" class="text-2xl font-extrabold sm:text-3xl">Selamat Datang</h1>
+                <p class="mt-2 max-w-xl text-sm text-slate-300">Pantau titik keamanan kampus, cek lokasi genangan air saat hujan, temukan rute alternatif aman, atau laporkan kejadian darurat.</p>
+              </div>
+              <div class="flex flex-wrap gap-2.5">
+                <button onclick="showView('rute')" class="flex items-center gap-2 rounded-2xl bg-sky-500 px-5 py-3.5 text-sm font-bold text-navy-950 shadow-lg hover:bg-sky-400 transition">
+                  <i data-lucide="navigation" class="w-4 h-4"></i> Cari Rute Aman
+                </button>
+                <button onclick="showView('peta')" class="flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-5 py-3.5 text-sm font-semibold hover:bg-white/20 transition">
+                  <i data-lucide="map" class="w-4 h-4"></i> Peta Genangan
+                </button>
+                <button onclick="showView('lapor')" class="flex items-center gap-2 rounded-2xl bg-rose-600 px-5 py-3.5 text-sm font-bold shadow-lg hover:bg-rose-700 transition">
+                  <i data-lucide="alert-triangle" class="w-4 h-4"></i> Lapor Kejadian
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ringkasan Status Genangan & Keamanan -->
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="rounded-2xl border border-rose-200 bg-white p-5 shadow-xs">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold uppercase text-rose-600">Genangan Tinggi</p>
+                <span class="h-2.5 w-2.5 rounded-full bg-rose-600"></span>
+              </div>
+              <p class="mt-2 text-2xl font-extrabold text-navy-950">2 Lokasi</p>
+              <p class="mt-1 text-[11px] text-slate-500">Parkiran Alor & Dpn Asrama Putri</p>
+            </div>
+            <div class="rounded-2xl border border-orange-200 bg-white p-5 shadow-xs">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold uppercase text-orange-600">Genangan Sedang</p>
+                <span class="h-2.5 w-2.5 rounded-full bg-orange-500"></span>
+              </div>
+              <p class="mt-2 text-2xl font-extrabold text-navy-950">1 Lokasi</p>
+              <p class="mt-1 text-[11px] text-slate-500">Parkiran Asrama (15–25 cm)</p>
+            </div>
+            <div class="rounded-2xl border border-amber-200 bg-white p-5 shadow-xs">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold uppercase text-amber-600">Genangan Rendah</p>
+                <span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span>
+              </div>
+              <p class="mt-2 text-2xl font-extrabold text-navy-950">1 Lokasi</p>
+              <p class="mt-1 text-[11px] text-slate-500">Area Tabadus / PDAM (&lt; 15 cm)</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold uppercase text-slate-400">Total Laporan Saya</p>
+                <i data-lucide="file-check" class="w-4 h-4 text-navy-800"></i>
+              </div>
+              <p id="stat-total" class="mt-2 text-2xl font-extrabold text-navy-950">2</p>
+              <p class="mt-1 text-[11px] text-slate-500">Pos Keamanan & Genangan</p>
+            </div>
+          </div>
+
+          <!-- Preview Peta & Daftar Titik Genangan -->
+          <div class="grid gap-6 lg:grid-cols-12">
+            <div class="overflow-hidden rounded-3xl border border-slate-200 bg-white lg:col-span-7">
+              <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                <div>
+                  <h3 class="font-bold text-navy-950">Preview Peta Keamanan & Genangan</h3>
+                  <p class="text-xs text-slate-500">Telkom University Bandung • Data Simulasi</p>
+                </div>
+                <button onclick="showView('peta')" class="rounded-xl bg-navy-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-800">Perbesar Peta</button>
+              </div>
+              <div id="preview-map" class="h-80 bg-slate-100"></div>
+            </div>
+
+            <div class="rounded-3xl border border-slate-200 bg-white p-5 lg:col-span-5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="font-bold text-navy-950">Status Titik Genangan Air</h3>
+                  <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">Simulasi</span>
+                </div>
+                <div class="space-y-2.5" id="flood-preview-list"></div>
+              </div>
+              <button onclick="showView('rute')" class="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-navy-900 py-3 text-xs font-bold text-white hover:bg-navy-800 transition">
+                <i data-lucide="navigation" class="w-4 h-4 text-sky-400"></i> Hitung Rute Aman Menghindari Genangan
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================
+             2. VIEW PETA DIGITAL KEAMANAN & GENANGAN KAMPUS
+        ================================================================== -->
+        <section id="view-peta" class="dashboard-view hidden space-y-5 fade-in">
+          <div class="rounded-3xl border border-slate-200 bg-white p-5">
+            <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="text-xl font-extrabold text-navy-950">Peta Digital Keamanan & Genangan Kampus</h2>
+                  <span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-navy-800 border border-blue-200">Data Simulasi</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">Klik marker pada peta untuk melihat detail kondisi genangan atau langsung mencari rute aman.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                  <button onclick="setMapCategory('all', this)" class="map-cat-btn rounded-lg bg-navy-900 px-3 py-1.5 text-xs font-bold text-white">Semua</button>
+                  <button onclick="setMapCategory('genangan', this)" class="map-cat-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-navy-900">Genangan Air (4)</button>
+                  <button onclick="setMapCategory('keamanan', this)" class="map-cat-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-navy-900">Pos & Gedung (7)</button>
+                </div>
+                <input id="map-search" oninput="filterLocations()" placeholder="Cari gedung atau genangan..." class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs sm:w-64 focus:border-navy-800 focus:outline-none">
+              </div>
+            </div>
+
+            <!-- Legenda Warna Tingkat Genangan -->
+            <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs">
+              <span class="font-bold text-slate-700">Legenda Tingkat Genangan:</span>
+              <span class="inline-flex items-center gap-1.5 font-medium text-rose-700"><span class="h-3 w-3 rounded-full bg-rose-600 ring-2 ring-rose-200"></span> Tinggi (&gt; 30 cm — Hindari)</span>
+              <span class="inline-flex items-center gap-1.5 font-medium text-orange-700"><span class="h-3 w-3 rounded-full bg-orange-500 ring-2 ring-orange-200"></span> Sedang (15–30 cm — Hati-hati)</span>
+              <span class="inline-flex items-center gap-1.5 font-medium text-amber-700"><span class="h-3 w-3 rounded-full bg-amber-400 ring-2 ring-amber-200"></span> Rendah (&lt; 15 cm — Masih Aman)</span>
+              <span class="inline-flex items-center gap-1.5 font-medium text-navy-800"><span class="h-3 w-3 rounded-full bg-navy-900"></span> Pos Keamanan / Gedung</span>
+            </div>
+          </div>
+
+          <div class="grid gap-5 lg:grid-cols-12">
+            <div class="overflow-hidden rounded-3xl border border-slate-200 bg-white lg:col-span-8 relative">
+              <div id="full-map" class="h-[490px] bg-slate-100"></div>
+            </div>
+            <div class="rounded-3xl border border-slate-200 bg-white p-5 lg:col-span-4 flex flex-col">
+              <h3 class="mb-3 text-sm font-bold text-navy-950">Daftar Titik Pantau</h3>
+              <div id="location-list" class="max-h-[430px] space-y-2.5 overflow-y-auto pr-1"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================
+             3. VIEW RUTE AMAN (NAVIGASI ANTI-GENANGAN)
+        ================================================================== -->
+        <section id="view-rute" class="dashboard-view hidden space-y-5 fade-in">
+          <div class="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs">
+            <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center border-b border-slate-100 pb-4 mb-4">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-sky-100 text-navy-900">
+                    <i data-lucide="navigation" class="w-4 h-4"></i>
+                  </span>
+                  <h2 class="text-xl font-extrabold text-navy-950">Rekomendasi Rute Aman Kampus</h2>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">Sistem navigasi otomatis mengalihkan jalur pejalan kaki & kendaraan agar terhindar dari titik genangan merah/oranye.</p>
+              </div>
+              <span class="self-start rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-[11px] font-bold text-navy-800">Simulasi Navigasi</span>
+            </div>
+
+            <!-- Form Pemilihan Titik Asal & Tujuan -->
+            <div class="grid gap-4 md:grid-cols-12 items-end">
+              <div class="md:col-span-5">
+                <label class="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <span class="h-2.5 w-2.5 rounded-full bg-sky-500"></span> Titik Awal (Lokasi Saya)
+                </label>
+                <select id="route-origin" onchange="calculateSafeRoute()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-xs font-semibold text-navy-950 focus:border-navy-800 focus:outline-none">
+                  <option value="gerbang1">Lokasi Saya — Gerbang 1 (Pos Utama)</option>
+                  <option value="asrama_putri">Asrama Putri (Zona Timur)</option>
+                  <option value="parkiran_alor">Parkiran Alor</option>
+                  <option value="tabadus">Area Tabadus / PDAM</option>
+                </select>
+              </div>
+
+              <div class="md:col-span-5">
+                <label class="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <span class="h-2.5 w-2.5 rounded-full bg-rose-600"></span> Gedung Tujuan
+                </label>
+                <select id="route-dest" onchange="calculateSafeRoute()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-xs font-semibold text-navy-950 focus:border-navy-800 focus:outline-none">
+                  <option value="tult">Telkom University Landmark Tower (TULT)</option>
+                  <option value="gku">Gedung Kuliah Umum (GKU)</option>
+                  <option value="medika">Telkom Medika Campus Clinic</option>
+                  <option value="rektorat">Lapangan Rektorat (Titik Kumpul)</option>
+                </select>
+              </div>
+
+              <div class="md:col-span-2">
+                <button onclick="calculateSafeRoute(true)" class="flex w-full items-center justify-center gap-2 rounded-xl bg-navy-900 py-3 px-4 text-xs font-bold text-white hover:bg-navy-800 transition shadow-sm">
+                  <i data-lucide="route" class="w-4 h-4 text-sky-400"></i> Hitung Rute
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Peta Rute Aman + Detail Instruksi -->
+          <div class="grid gap-5 lg:grid-cols-12">
+            <div class="overflow-hidden rounded-3xl border border-slate-200 bg-white lg:col-span-8">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 bg-slate-50/70 text-xs">
+                <div class="flex items-center gap-4">
+                  <span class="inline-flex items-center gap-1.5 font-bold text-blue-700">
+                    <span class="h-1.5 w-5 rounded-full bg-blue-600"></span> Jalur Aman Direkomendasikan
+                  </span>
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-rose-600">
+                    <span class="h-3 w-3 rounded-full bg-rose-500/30 border border-rose-600"></span> Zona Genangan Dihindari
+                  </span>
+                </div>
+                <span class="text-[11px] text-slate-500">Peta Interaktif Leaflet</span>
+              </div>
+              <div id="route-map" class="h-[460px] bg-slate-100"></div>
+            </div>
+
+            <!-- Panel Informasi Jarak, Estimasi Waktu & Instruksi Belokan -->
+            <div class="rounded-3xl border border-slate-200 bg-white p-5 lg:col-span-4 flex flex-col justify-between">
+              <div>
+                <div class="rounded-2xl bg-gradient-to-br from-navy-950 to-navy-800 p-4 text-white">
+                  <span class="inline-block rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                    Jalur Bebas Genangan Tinggi
+                  </span>
+                  <div class="mt-3 flex items-baseline justify-between">
+                    <div>
+                      <p class="text-[11px] text-slate-300">Estimasi Jalan Kaki</p>
+                      <p id="route-duration" class="text-2xl font-extrabold text-white">8 Menit</p>
+                    </div>
+                    <div class="text-right">
+                      <p class="text-[11px] text-slate-300">Total Jarak</p>
+                      <p id="route-distance" class="text-lg font-bold text-sky-300">680 m</p>
+                    </div>
+                  </div>
+                  <p id="route-avoid-info" class="mt-2.5 border-t border-white/10 pt-2.5 text-[11px] text-amber-200">
+                    Menghindari genangan di Parkiran Alor & Depan Asrama Putri.
+                  </p>
+                </div>
+
+                <h3 class="mt-4 mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">Panduan Arah Belokan (Simulasi)</h3>
+                <ol id="route-steps" class="space-y-2.5 text-xs"></ol>
+              </div>
+
+              <button onclick="showToast('Mode panduan navigasi suara dimulai (Simulasi)')" class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-xs font-bold text-white hover:bg-blue-700 transition shadow-sm">
+                <i data-lucide="play" class="w-4 h-4"></i> Mulai Navigasi Sekarang
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================
+             4. VIEW TRANSPORTASI UMUM & SHUTTLE TUC
+        ================================================================== -->
+        <section id="view-transportasi" class="dashboard-view hidden space-y-6 fade-in">
+          <div class="rounded-3xl bg-gradient-to-r from-navy-950 to-navy-800 p-6 text-white shadow-lg sm:p-8">
+            <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <span class="mb-2 inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/30 px-3 py-1 text-xs font-bold text-amber-200">
+                  <i data-lucide="info" class="w-3.5 h-3.5"></i> Data Jadwal & Rute Simulasi (Bukan Jadwal Aktual)
+                </span>
+                <h2 class="text-2xl font-extrabold">Transportasi Umum & Shuttle Kampus</h2>
+                <p class="mt-1.5 max-w-2xl text-sm text-slate-300">Informasi operasional Tel-U Car (TUC), pengalihan rute saat hujan, serta daftar halte tunggu yang aman dari genangan.</p>
+              </div>
+              <button onclick="showView('peta')" class="self-start rounded-2xl bg-white/15 border border-white/20 px-4 py-3 text-xs font-bold text-white hover:bg-white/25 transition">
+                Lihat Posisi Halte di Peta
+              </button>
+            </div>
+          </div>
+
+          <!-- Shuttle Kampus (Tel-U Car / TUC) -->
+          <div class="space-y-3">
+            <h3 class="text-base font-extrabold text-navy-950 flex items-center gap-2">
+              <i data-lucide="bus" class="w-5 h-5 text-navy-800"></i> Operasional Shuttle Kampus — Tel-U Car (TUC)
+            </h3>
+            <div class="grid gap-4 md:grid-cols-2">
+              <div class="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="rounded-md bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-navy-800">KORIDOR A • JALUR UTAMA</span>
+                    <h4 class="mt-2 text-base font-bold text-navy-950">Gerbang 1 ↔ Gedung Rektorat ↔ TULT</h4>
+                  </div>
+                  <span class="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-bold text-emerald-700">Beroperasi Normal</span>
+                </div>
+                <p class="mt-2.5 text-xs text-slate-600 leading-relaxed">
+                  Melintasi jalur boulevard tengah kampus yang bebas dari genangan tinggi. Prioritas bagi mahasiswa yang menuju area perkuliahan utara.
+                </p>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                  <span>Interval Keberangkatan: <strong class="text-navy-950">± 10–15 Menit</strong></span>
+                  <span>Jam: 07.00 – 18.00 WIB</span>
+                </div>
+              </div>
+
+              <div class="rounded-3xl border border-orange-200 bg-white p-5 shadow-xs">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="rounded-md bg-orange-50 px-2.5 py-1 text-[10px] font-bold text-orange-700">KORIDOR B • JALUR ASRAMA</span>
+                    <h4 class="mt-2 text-base font-bold text-navy-950">Kompleks Asrama ↔ GKU ↔ Fakultas Teknik</h4>
+                  </div>
+                  <span class="rounded-full bg-orange-100 border border-orange-200 px-3 py-1 text-xs font-bold text-orange-800">Rute Dialihkan</span>
+                </div>
+                <p class="mt-2.5 text-xs text-slate-600 leading-relaxed">
+                  <strong>Info Pengalihan:</strong> Tidak melewati depan gerbang utama Asrama Putri karena genangan tinggi; dialihkan melalui bundaran timur asrama.
+                </p>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                  <span>Interval Keberangkatan: <strong class="text-navy-950">± 15–20 Menit</strong></span>
+                  <span>Status: Waspada Hujan</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Angkutan Umum Sekitar & Daftar Halte Aman -->
+          <div class="grid gap-6 lg:grid-cols-12">
+            <div class="rounded-3xl border border-slate-200 bg-white p-5 lg:col-span-6">
+              <h3 class="mb-3 text-sm font-extrabold text-navy-950 flex items-center gap-2">
+                <i data-lucide="train-front" class="w-4 h-4 text-navy-800"></i> Angkutan Umum Sekitar Kampus
+              </h3>
+              <div class="space-y-3">
+                <div class="rounded-2xl border border-slate-100 bg-slate-50 p-3.5">
+                  <div class="flex items-center justify-between">
+                    <h4 class="text-xs font-bold text-navy-950">Trans Metro Pasundan (Koridor 3D)</h4>
+                    <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">Normal</span>
+                  </div>
+                  <p class="mt-1 text-[11px] text-slate-600">Rute Baleendah – BEC. Titik naik/turun aman di Halte Depan Gerbang Utama Jl. Telekomunikasi.</p>
+                </div>
+                <div class="rounded-2xl border border-slate-100 bg-slate-50 p-3.5">
+                  <div class="flex items-center justify-between">
+                    <h4 class="text-xs font-bold text-navy-950">Angkot Buah Batu – Dayeuhkolot</h4>
+                    <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">Melambat</span>
+                  </div>
+                  <p class="mt-1 text-[11px] text-slate-600">Kepadatan lalu lintas ringan di sekitar pertigaan Bojongsoang akibat genangan tepi jalan.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-3xl border border-slate-200 bg-white p-5 lg:col-span-6">
+              <h3 class="mb-3 text-sm font-extrabold text-navy-950 flex items-center gap-2">
+                <i data-lucide="map-pin" class="w-4 h-4 text-rose-600"></i> Kondisi Halte & Titik Pemberhentian
+              </h3>
+              <div class="divide-y divide-slate-100 text-xs">
+                <div class="py-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="font-bold text-navy-950">Halte Utama Gerbang 1 Tel-U</p>
+                    <p class="text-[11px] text-slate-500">Dilengkapi kanopi penuh & bebas genangan</p>
+                  </div>
+                  <span class="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[10px] font-bold text-emerald-700">Aman</span>
+                </div>
+                <div class="py-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="font-bold text-navy-950">Shelter TUC Gedung TULT</p>
+                    <p class="text-[11px] text-slate-500">Area drop-off kering & terpantau petugas</p>
+                  </div>
+                  <span class="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[10px] font-bold text-emerald-700">Aman</span>
+                </div>
+                <div class="py-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="font-bold text-navy-950">Titik Jemput Depan Asrama Putri</p>
+                    <p class="text-[11px] text-slate-500">Terdapat genangan tinggi di bahu jalan</p>
+                  </div>
+                  <span class="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-1 text-[10px] font-bold text-rose-700">Dialihkan</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================
+             5. VIEW LAPOR GENANGAN & KEJADIAN
+        ================================================================== -->
+        <section id="view-lapor" class="dashboard-view hidden max-w-3xl mx-auto fade-in">
+          <div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <div class="mb-6 border-b border-slate-100 pb-5">
+              <span class="mb-2 inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700">
+                <i data-lucide="siren" class="w-3.5 h-3.5"></i> Pelaporan Terpadu Kampus
+              </span>
+              <h2 class="text-2xl font-extrabold text-navy-950">Formulir Laporan Genangan & Kejadian</h2>
+              <p class="mt-1 text-xs text-slate-500">Laporkan titik genangan air baru, perubahan ketinggian banjir, atau gangguan keamanan kampus.</p>
+            </div>
+
+            <form id="incident-form" class="space-y-5">
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label class="mb-1.5 block text-xs font-bold text-slate-700">Kategori Laporan</label>
+                  <select id="incident-category" onchange="toggleFloodLevelField()" required class="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium focus:border-navy-800 focus:outline-none">
+                    <option value="Genangan Air / Banjir">Genangan Air / Banjir</option>
+                    <option value="Keadaan Darurat Medis">Keadaan Darurat Medis</option>
+                    <option value="Kehilangan / Pencurian">Kehilangan / Pencurian</option>
+                    <option value="Kecelakaan Lalu Lintas">Kecelakaan Lalu Lintas</option>
+                    <option value="Gangguan Keamanan">Gangguan Keamanan</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="mb-1.5 block text-xs font-bold text-slate-700">Waktu Kejadian</label>
+                  <input id="incident-time" type="datetime-local" required class="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm focus:border-navy-800 focus:outline-none">
+                </div>
+              </div>
+
+              <!-- Dropdown Tingkat Genangan (Muncul saat kategori Genangan Air dipilih) -->
+              <div id="flood-level-wrapper" class="rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
+                <label class="mb-1.5 block text-xs font-bold text-navy-950">Tingkat Ketinggian Genangan</label>
+                <select id="incident-flood-level" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-navy-950 focus:border-navy-800 focus:outline-none">
+                  <option value="Rendah (< 15 cm)">Rendah (&lt; 15 cm — Semata kaki, masih bisa dilewati)</option>
+                  <option value="Sedang (15–30 cm)" selected>Sedang (15–30 cm — Setengah betis, kendaraan melambat)</option>
+                  <option value="Tinggi (> 30 cm)">Tinggi (&gt; 30 cm — Selutut, tidak disarankan melintas)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="mb-1.5 block text-xs font-bold text-slate-700">Lokasi Kejadian / Titik Genangan</label>
+                <input id="incident-location" required placeholder="Contoh: Parkiran Alor, Depan Asrama Putri, atau Gedung GKU lantai 2" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm focus:border-navy-800 focus:outline-none">
+              </div>
+
+              <div>
+                <label class="mb-1.5 block text-xs font-bold text-slate-700">Deskripsi / Kronologi Kondisi</label>
+                <textarea id="incident-desc" required rows="4" placeholder="Jelaskan kondisi genangan atau kronologi kejadian secara rinci..." class="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm focus:border-navy-800 focus:outline-none"></textarea>
+              </div>
+
+              <div class="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center">
+                <i data-lucide="camera" class="mx-auto mb-2 w-5 h-5 text-navy-800"></i>
+                <p class="text-xs font-bold text-navy-900">Unggah Foto Kondisi / Bukti</p>
+                <p class="mt-1 text-[11px] text-slate-500">JPG, PNG, atau WEBP (maks. 5 MB)</p>
+                <input type="file" accept="image/*" class="mt-3 text-xs">
+              </div>
+
+              <div class="flex justify-end gap-3">
+                <button type="button" onclick="showView('beranda')" class="rounded-xl border border-slate-300 px-5 py-3 text-xs font-bold hover:bg-slate-50">Batal</button>
+                <button class="flex items-center gap-2 rounded-xl bg-rose-600 px-6 py-3 text-sm font-bold text-white hover:bg-rose-700 transition shadow-md">
+                  <i data-lucide="send" class="w-4 h-4"></i> Kirim Laporan
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- =================================================================
+             6. VIEW RIWAYAT LAPORAN
+        ================================================================== -->
+        <section id="view-riwayat" class="dashboard-view hidden space-y-5 fade-in">
+          <div class="flex flex-col justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center">
+            <div>
+              <h2 class="text-xl font-extrabold text-navy-950">Riwayat Laporan Anda</h2>
+              <p class="text-xs text-slate-500">Pantau status verifikasi titik genangan dan penanganan petugas keamanan.</p>
+            </div>
+            <button onclick="showView('lapor')" class="self-start flex items-center gap-2 rounded-xl bg-navy-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-navy-800 transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Buat Laporan Baru
+            </button>
+          </div>
+          <div id="report-list" class="grid gap-4 md:grid-cols-2"></div>
+        </section>
+
+        <!-- =================================================================
+             7. VIEW INFORMASI DARURAT
+        ================================================================== -->
+        <section id="view-darurat" class="dashboard-view hidden space-y-5 fade-in">
+          <div class="rounded-3xl bg-rose-600 p-6 text-white shadow-lg sm:p-8">
+            <span class="mb-2 inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-bold">PROSEDUR TANGGAP DARURAT</span>
+            <h2 class="text-2xl font-extrabold">Kontak Darurat Telkom University</h2>
+            <p class="mt-2 text-sm text-rose-100">Hubungi layanan resmi kampus apabila terjadi keadaan darurat medis, banjir ekstrem, atau ancaman keselamatan.</p>
+          </div>
+          <div class="grid gap-4 md:grid-cols-3">
+            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+              <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-navy-900 text-white"><i data-lucide="shield-alert" class="w-5 h-5"></i></div>
+              <h3 class="font-bold text-navy-950">Command Center Security</h3>
+              <p class="mt-1 text-xs text-slate-500">Pos Keamanan & Evakuasi 24 Jam</p>
+              <p class="mt-3 text-lg font-extrabold text-rose-600">(022) 7564108</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+              <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white"><i data-lucide="heart-pulse" class="w-5 h-5"></i></div>
+              <h3 class="font-bold text-navy-950">Telkom Medika Clinic</h3>
+              <p class="mt-1 text-xs text-slate-500">Ambulans & Pertolongan Pertama</p>
+              <p class="mt-3 text-lg font-extrabold text-navy-900">(022) 7565929</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-5">
+              <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-amber-600 text-white"><i data-lucide="flame" class="w-5 h-5"></i></div>
+              <h3 class="font-bold text-navy-950">Damkar & SAR Nasional</h3>
+              <p class="mt-1 text-xs text-slate-500">Evakuasi darurat banjir & kebakaran</p>
+              <p class="mt-3 text-lg font-extrabold text-navy-900">112</p>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       LOGIKA JAVASCRIPT INTERAKTIF
+  ======================================================================== -->
+  <script>
+    // 1. DATA LOKASI KEAMANAN & GEDUNG KAMPUS
+    const securityLocations = [
+      { id: 'gerbang1', type: 'keamanan', name: 'Pos Keamanan Utama (Gerbang 1)', cat: 'Pos Keamanan', lat: -6.9746, lng: 107.6303, desc: 'Command Center Keamanan 24 Jam & Halte Utama' },
+      { id: 'tult', type: 'keamanan', name: 'Telkom University Landmark Tower (TULT)', cat: 'Gedung Perkuliahan', lat: -6.9693, lng: 107.6282, desc: 'Gedung perkuliahan 19 lantai (Zona Utara Aman)' },
+      { id: 'gku', type: 'keamanan', name: 'Gedung Kuliah Umum (GKU)', cat: 'Gedung Perkuliahan', lat: -6.9718, lng: 107.6296, desc: 'Pusat perkuliahan umum' },
+      { id: 'medika', type: 'keamanan', name: 'Telkom Medika Campus Clinic', cat: 'Fasilitas Kesehatan', lat: -6.9739, lng: 107.6321, desc: 'Layanan kesehatan mahasiswa' },
+      { id: 'parkir_tult', type: 'keamanan', name: 'Area Parkir TULT & GKU', cat: 'Area Parkir', lat: -6.9704, lng: 107.6287, desc: 'Parkir kendaraan kampus zona utara' },
+      { id: 'rektorat', type: 'keamanan', name: 'Titik Kumpul Lapangan Rektorat', cat: 'Titik Kumpul Darurat', lat: -6.9731, lng: 107.6305, desc: 'Assembly point utama kampus' },
+      { id: 'pos_asrama', type: 'keamanan', name: 'Pos Keamanan Kompleks Asrama', cat: 'Pos Keamanan', lat: -6.9722, lng: 107.6334, desc: 'Pos pengawasan kawasan asrama' }
+    ];
+
+    // 2. DATA 4 TITIK GENANGAN AIR (SIMULASI)
+    const floodPoints = [
+      {
+        id: 'parkiran_alor',
+        type: 'genangan',
+        name: 'Parkiran Alor',
+        level: 'Tinggi',
+        height: '35 – 45 cm',
+        color: '#E11D48',
+        badgeBg: 'bg-rose-100 text-rose-800 border-rose-200',
+        lat: -6.9713,
+        lng: 107.6289,
+        updated: '8 menit lalu (Simulasi)',
+        desc: 'Genangan tinggi menutup akses parkir barat. Kendaraan roda dua tidak disarankan melintas.'
+      },
+      {
+        id: 'asrama_putri',
+        type: 'genangan',
+        name: 'Depan Asrama Putri',
+        level: 'Tinggi',
+        height: '30 – 40 cm',
+        color: '#E11D48',
+        badgeBg: 'bg-rose-100 text-rose-800 border-rose-200',
+        lat: -6.9719,
+        lng: 107.6328,
+        updated: '12 menit lalu (Simulasi)',
+        desc: 'Luapan saluran air di depan gerbang Asrama Putri. Rute shuttle TUC dialihkan sementara.'
+      },
+      {
+        id: 'parkiran_asrama',
+        type: 'genangan',
+        name: 'Parkiran Asrama',
+        level: 'Sedang',
+        height: '15 – 25 cm',
+        color: '#F97316',
+        badgeBg: 'bg-orange-100 text-orange-800 border-orange-200',
+        lat: -6.9727,
+        lng: 107.6336,
+        updated: '15 menit lalu (Simulasi)',
+        desc: 'Genangan setinggi setengah betis di area parkir motor asrama. Harap melaju perlahan.'
+      },
+      {
+        id: 'tabadus',
+        type: 'genangan',
+        name: 'Area Tabadus / PDAM',
+        level: 'Rendah',
+        height: '10 – 15 cm',
+        color: '#F59E0B',
+        badgeBg: 'bg-amber-100 text-amber-800 border-amber-200',
+        lat: -6.9752,
+        lng: 107.6315,
+        updated: '20 menit lalu (Simulasi)',
+        desc: 'Genangan ringan di tepi jalan akses belakang. Masih aman dilalui kendaraan dengan hati-hati.'
+      }
+    ];
+
+    // 3. DATA KOORDINAT & RUTE AMAN ANTI-GENANGAN (SIMULASI)
+    const routeNodes = {
+      gerbang1: { name: 'Lokasi Saya — Gerbang 1', lat: -6.9746, lng: 107.6303 },
+      asrama_putri: { name: 'Asrama Putri', lat: -6.9719, lng: 107.6328 },
+      parkiran_alor: { name: 'Parkiran Alor', lat: -6.9713, lng: 107.6289 },
+      tabadus: { name: 'Area Tabadus / PDAM', lat: -6.9752, lng: 107.6315 },
+      tult: { name: 'Gedung TULT', lat: -6.9693, lng: 107.6282 },
+      gku: { name: 'Gedung Kuliah Umum (GKU)', lat: -6.9718, lng: 107.6296 },
+      medika: { name: 'Telkom Medika Clinic', lat: -6.9739, lng: 107.6321 },
+      rektorat: { name: 'Lapangan Rektorat', lat: -6.9731, lng: 107.6305 }
+    };
+
+    let previewMap, fullMap, routeMap;
+    let fullMapMarkersLayer, routeLayerGroup;
+    let currentMapCategory = 'all';
+
+    let reports = [
+      {
+        category: 'Genangan Air / Banjir (Tinggi)',
+        location: 'Parkiran Alor',
+        time: '16 Des 2026, 15:40',
+        status: 'Terverifikasi (Simulasi)',
+        desc: 'Air menggenang setinggi ±38 cm di jalur masuk parkiran sisi barat akibat hujan deras.'
+      },
+      {
+        category: 'Kehilangan / Pencurian',
+        location: 'Gedung GKU lantai 2',
+        time: '16 Des 2026, 09:30',
+        status: 'Sedang Ditangani',
+        desc: 'Dompet terlupakan di ruang kelas GKU 2.05.'
+      }
+    ];
+
+    // Toast Notifikasi
+    function showToast(message, type = 'success') {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.className = `fixed top-5 right-5 z-[9999] max-w-sm rounded-2xl px-4 py-3 text-sm font-semibold shadow-2xl ${
+        type === 'success' ? 'bg-navy-950 text-white border border-white/10' : 'bg-rose-700 text-white'
+      } fade-in`;
+      setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    // Auth Handlers
+    function togglePassword() {
+      const p = document.getElementById('login-password');
+      const e = document.getElementById('eye');
+      p.type = p.type === 'password' ? 'text' : 'password';
+      e.setAttribute('data-lucide', p.type === 'password' ? 'eye' : 'eye-off');
+      lucide.createIcons();
+    }
+    function showRegister() {
+      document.getElementById('login-card').classList.add('hidden');
+      document.getElementById('register-card').classList.remove('hidden');
+    }
+    function showLogin() {
+      document.getElementById('register-card').classList.add('hidden');
+      document.getElementById('login-card').classList.remove('hidden');
+    }
+
+    document.getElementById('login-form').onsubmit = e => {
+      e.preventDefault();
+      const id = document.getElementById('login-id').value.trim();
+      const rawName = id.includes('@') ? id.split('@')[0].replace(/[._]/g, ' ') : 'Mahasiswa Tel-U';
+      const formattedName = rawName.replace(/\b\w/g, c => c.toUpperCase());
+      document.getElementById('sidebar-name').textContent = formattedName;
+      document.getElementById('welcome-name').textContent = `Selamat Datang, ${formattedName}`;
+      document.getElementById('auth-shell').classList.add('hidden');
+      document.getElementById('dashboard-shell').classList.remove('hidden');
+      showView('beranda');
+    };
+
+    document.getElementById('register-form').onsubmit = e => {
+      e.preventDefault();
+      showLogin();
+      showToast('Registrasi berhasil. Silakan masuk menggunakan akun Anda.');
+    };
+
+    function logout() {
+      document.getElementById('dashboard-shell').classList.add('hidden');
+      document.getElementById('auth-shell').classList.remove('hidden');
+      showToast('Anda telah keluar dari sistem', 'info');
+    }
+
+    // Sidebar Mobile Drawer
+    function toggleSidebar(open) {
+      const s = document.getElementById('sidebar');
+      const b = document.getElementById('sidebar-backdrop');
+      s.classList.toggle('-translate-x-full', !open);
+      b.classList.toggle('hidden', !open);
+    }
+
+    // Navigasi Halaman
+    function showView(view) {
+      document.querySelectorAll('.dashboard-view').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById(`view-${view}`);
+      if (target) target.classList.remove('hidden');
+
+      // Highlight tombol sidebar aktif
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.nav === view) {
+          btn.className = 'nav-btn flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold bg-navy-800 text-white';
+        } else {
+          btn.className = 'nav-btn flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-white/10';
+        }
+      });
+
+      const titles = {
+        beranda: 'Beranda Mahasiswa',
+        peta: 'Peta Digital Keamanan & Genangan',
+        rute: 'Navigasi Rute Aman (Anti-Genangan)',
+        transportasi: 'Transportasi Umum & Shuttle Kampus',
+        lapor: 'Formulir Lapor Genangan & Kejadian',
+        riwayat: 'Riwayat Laporan Kejadian',
+        darurat: 'Informasi & Kontak Darurat'
+      };
+      document.getElementById('view-title').textContent = titles[view] || 'SIAGA TELYU';
+
+      if (view === 'beranda') setTimeout(initPreviewMap, 100);
+      if (view === 'peta') setTimeout(initFullMap, 100);
+      if (view === 'rute') setTimeout(initRouteMap, 100);
+      if (view === 'lapor') setDefaultTime();
+
+      toggleSidebar(false);
+      lucide.createIcons();
+    }
+
+    function setDefaultTime() {
+      const el = document.getElementById('incident-time');
+      if (!el.value) {
+        const d = new Date();
+        d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+        el.value = d.toISOString().slice(0, 16);
+      }
+    }
+
+    function toggleFloodLevelField() {
+      const cat = document.getElementById('incident-category').value;
+      const box = document.getElementById('flood-level-wrapper');
+      box.classList.toggle('hidden', cat !== 'Genangan Air / Banjir');
+    }
+
+    // Custom Marker Icons
+    function securityIcon(cat) {
+      const color = {
+        'Pos Keamanan': '#0B1938',
+        'Gedung Perkuliahan': '#2563EB',
+        'Area Parkir': '#475569',
+        'Fasilitas Kesehatan': '#059669',
+        'Titik Kumpul Darurat': '#7C3AED'
+      }[cat] || '#0B1938';
+
+      return L.divIcon({
+        className: '',
+        html: `<div style="width:26px;height:26px;border:3px solid white;border-radius:50%;background:${color};box-shadow:0 4px 10px rgba(15,23,42,0.35);"></div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      });
+    }
+
+    function floodIcon(color) {
+      return L.divIcon({
+        className: '',
+        html: `
+          <div style="position:relative;width:32px;height:32px;display:flex;align-items:center;justify-content:center;">
+            <span class="flood-pulse" style="position:absolute;inset:0;border-radius:50%;background:${color};"></span>
+            <div style="position:relative;width:28px;height:28px;border:3px solid white;border-radius:50%;background:${color};box-shadow:0 4px 12px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:13px;">!</div>
+          </div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+    }
+
+    // Pintasan dari Pop-up Peta langsung ke Rute Aman
+    function openSafeRouteFromOrigin(originKey) {
+      showView('rute');
+      const select = document.getElementById('route-origin');
+      if (select && routeNodes[originKey]) {
+        select.value = originKey;
+      }
+      setTimeout(() => calculateSafeRoute(true), 150);
+    }
+
+    // 1. Peta Preview Beranda
+    function initPreviewMap() {
+      if (!window.L) return;
+      if (!previewMap) {
+        previewMap = L.map('preview-map', { zoomControl: false }).setView([-6.9725, 107.6305], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(previewMap);
+      } else {
+        previewMap.invalidateSize();
+      }
+      previewMap.eachLayer(l => { if (l instanceof L.Marker || l instanceof L.Circle) previewMap.removeLayer(l); });
+
+      securityLocations.forEach(x => {
+        L.marker([x.lat, x.lng], { icon: securityIcon(x.cat) })
+          .addTo(previewMap)
+          .bindPopup(`<b>${x.name}</b><br><small>${x.cat}</small>`);
+      });
+
+      floodPoints.forEach(f => {
+        L.circle([f.lat, f.lng], { radius: 45, color: f.color, fillColor: f.color, fillOpacity: 0.18, weight: 1.5 }).addTo(previewMap);
+        L.marker([f.lat, f.lng], { icon: floodIcon(f.color) })
+          .addTo(previewMap)
+          .bindPopup(`
+            <div style="min-width:180px">
+              <span style="font-size:10px;font-weight:700;color:${f.color};text-transform:uppercase;">Genangan ${f.level} (${f.height})</span><br>
+              <strong style="font-size:13px;">${f.name}</strong>
+              <p style="margin:4px 0 8px;font-size:11px;color:#475569;">${f.desc}</p>
+              <button onclick="openSafeRouteFromOrigin('${f.id}')" style="width:100%;background:#0B1938;color:white;border:none;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;">Lihat Rute Aman →</button>
+            </div>
+          `);
+      });
+    }
+
+    // 2. Peta Lengkap Keamanan & Genangan
+    function initFullMap() {
+      if (!window.L) return;
+      if (!fullMap) {
+        fullMap = L.map('full-map').setView([-6.9725, 107.6305], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(fullMap);
+        fullMapMarkersLayer = L.layerGroup().addTo(fullMap);
+      } else {
+        fullMap.invalidateSize();
+      }
+      filterLocations();
+    }
+
+    function setMapCategory(cat, btn) {
+      currentMapCategory = cat;
+      document.querySelectorAll('.map-cat-btn').forEach(b => {
+        b.className = 'map-cat-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-navy-900';
+      });
+      btn.className = 'map-cat-btn rounded-lg bg-navy-900 px-3 py-1.5 text-xs font-bold text-white';
+      filterLocations();
+    }
+
+    function filterLocations() {
+      const q = (document.getElementById('map-search')?.value || '').toLowerCase();
+      const allItems = [...floodPoints, ...securityLocations];
+      const filtered = allItems.filter(item => {
+        const matchCat = currentMapCategory === 'all' || item.type === currentMapCategory;
+        const matchText = (item.name + ' ' + item.desc + ' ' + (item.level || item.cat || '')).toLowerCase().includes(q);
+        return matchCat && matchText;
+      });
+
+      if (fullMap && fullMapMarkersLayer) {
+        fullMapMarkersLayer.clearLayers();
+        filtered.forEach(item => {
+          if (item.type === 'genangan') {
+            L.circle([item.lat, item.lng], {
+              radius: 50,
+              color: item.color,
+              fillColor: item.color,
+              fillOpacity: 0.2,
+              weight: 1.5
+            }).addTo(fullMapMarkersLayer);
+
+            L.marker([item.lat, item.lng], { icon: floodIcon(item.color) })
+              .addTo(fullMapMarkersLayer)
+              .bindPopup(`
+                <div style="min-width:200px">
+                  <span style="display:inline-block;padding:2px 8px;border-radius:99px;background:${item.color};color:white;font-size:10px;font-weight:700;">Genangan ${item.level} • ${item.height}</span>
+                  <h4 style="margin:6px 0 3px;font-size:14px;font-weight:800;color:#061026;">${item.name}</h4>
+                  <p style="margin:0 0 6px;font-size:11px;color:#475569;line-height:1.4;">${item.desc}</p>
+                  <p style="margin:0 0 8px;font-size:10px;color:#94A3B8;">Diperbarui ${item.updated}</p>
+                  <button onclick="openSafeRouteFromOrigin('${item.id}')" style="width:100%;background:#0B1938;color:white;border:none;padding:7px 10px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;">Lihat Rute Aman →</button>
+                </div>
+              `);
+          } else {
+            L.marker([item.lat, item.lng], { icon: securityIcon(item.cat) })
+              .addTo(fullMapMarkersLayer)
+              .bindPopup(`<b>${item.name}</b><br><small style="color:#2563EB;font-weight:600;">${item.cat}</small><br><small>${item.desc}</small>`);
+          }
+        });
+      }
+
+      const list = document.getElementById('location-list');
+      if (list) {
+        list.innerHTML = filtered.map(item => {
+          if (item.type === 'genangan') {
+            return `
+              <div class="rounded-2xl border border-slate-200 p-3 hover:border-navy-800 transition bg-slate-50/50">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.badgeBg}">Genangan ${item.level}</span>
+                  <span class="text-[10px] font-semibold text-slate-400">${item.height}</span>
+                </div>
+                <button onclick="focusLocation(${item.lat}, ${item.lng})" class="mt-1.5 block text-left text-xs font-extrabold text-navy-950 hover:underline">${item.name}</button>
+                <p class="mt-0.5 text-[11px] text-slate-500 line-clamp-2">${item.desc}</p>
+                <div class="mt-2 flex items-center gap-2">
+                  <button onclick="focusLocation(${item.lat}, ${item.lng})" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-700 hover:bg-slate-100">Fokus Peta</button>
+                  <button onclick="openSafeRouteFromOrigin('${item.id}')" class="rounded-lg bg-navy-900 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-navy-800">Rute Aman →</button>
+                </div>
+              </div>
+            `;
+          }
+          return `
+            <button onclick="focusLocation(${item.lat}, ${item.lng})" class="w-full rounded-2xl border border-slate-200 p-3 text-left hover:border-navy-800 transition">
+              <span class="text-[10px] font-bold uppercase text-navy-700">${item.cat}</span>
+              <h4 class="mt-0.5 text-xs font-bold text-navy-950">${item.name}</h4>
+              <p class="mt-0.5 text-[11px] text-slate-500">${item.desc}</p>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    function focusLocation(lat, lng) {
+      if (fullMap) fullMap.setView([lat, lng], 18);
+    }
+
+    // 3. Peta & Kalkulator Rute Aman Anti-Genangan
+    function initRouteMap() {
+      if (!window.L) return;
+      if (!routeMap) {
+        routeMap = L.map('route-map').setView([-6.9722, 107.6305], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(routeMap);
+        routeLayerGroup = L.layerGroup().addTo(routeMap);
+      } else {
+        routeMap.invalidateSize();
+      }
+      calculateSafeRoute(false);
+    }
+
+    function calculateSafeRoute(notify = false) {
+      if (!routeMap || !routeLayerGroup) return;
+      const originKey = document.getElementById('route-origin').value;
+      const destKey = document.getElementById('route-dest').value;
+      const start = routeNodes[originKey];
+      const end = routeNodes[destKey];
+
+      routeLayerGroup.clearLayers();
+
+      // Gambar zona merah titik genangan yang harus dihindari
+      floodPoints.forEach(f => {
+        L.circle([f.lat, f.lng], {
+          radius: 52,
+          color: f.color,
+          fillColor: f.color,
+          fillOpacity: 0.24,
+          weight: 2,
+          dashArray: '4 4'
+        }).addTo(routeLayerGroup);
+
+        L.marker([f.lat, f.lng], { icon: floodIcon(f.color) })
+          .addTo(routeLayerGroup)
+          .bindPopup(`<b>Dihindari: ${f.name}</b><br><small>Genangan ${f.level} (${f.height})</small>`);
+      });
+
+      // Jalur Aman (Polyline Biru Memutar melalui koridor tengah Rektorat - GKU yang bebas banjir)
+      const safeWaypoints = [
+        [start.lat, start.lng],
+        [-6.9734, 107.6306], // Koridor tengah Rektorat (tinggi & kering)
+        [-6.9721, 107.6301], // Jalur pedestrian timur GKU
+        [-6.9708, 107.6295], // Jalur utara menuju TULT/Parkir
+        [end.lat, end.lng]
+      ];
+
+      const polyline = L.polyline(safeWaypoints, {
+        color: '#2563EB',
+        weight: 6,
+        opacity: 0.92,
+        lineJoin: 'round'
+      }).addTo(routeLayerGroup);
+
+      // Marker Titik Awal & Tujuan
+      const startIcon = L.divIcon({
+        className: '',
+        html: `<div style="width:18px;height:18px;border-radius:50%;background:#0EA5E9;border:3px solid white;box-shadow:0 0 0 4px rgba(14,165,233,0.3);"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      });
+      const endIcon = L.divIcon({
+        className: '',
+        html: `<div style="width:22px;height:22px;border-radius:50%;background:#E11D48;border:3px solid white;box-shadow:0 4px 10px rgba(0,0,0,0.3);"></div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      });
+
+      L.marker([start.lat, start.lng], { icon: startIcon }).addTo(routeLayerGroup).bindPopup(`<b>Titik Awal:</b> ${start.name}`).openPopup();
+      L.marker([end.lat, end.lng], { icon: endIcon }).addTo(routeLayerGroup).bindPopup(`<b>Tujuan:</b> ${end.name}`);
+
+      routeMap.fitBounds(polyline.getBounds(), { padding: [45, 45] });
+
+      // Update panel jarak, waktu, dan instruksi belokan simulasi
+      const distMap = {
+        'gerbang1-tult': { dist: '780 m', time: '9 Menit', avoid: 'Menghindari genangan tinggi di Parkiran Alor.' },
+        'asrama_putri-tult': { dist: '850 m', time: '10 Menit', avoid: 'Memutar melalui koridor Rektorat untuk menghindari depan Asrama Putri & Parkiran Alor.' },
+        'asrama_putri-gku': { dist: '540 m', time: '7 Menit', avoid: 'Menggunakan jalur selatan asrama menuju bundaran Rektorat.' },
+        'parkiran_alor-gku': { dist: '320 m', time: '4 Menit', avoid: 'Menggunakan selasar timur GKU yang tertutup kanopi.' }
+      };
+      const info = distMap[`${originKey}-${destKey}`] || {
+        dist: '640 m',
+        time: '8 Menit',
+        avoid: 'Dialihkan melalui jalur boulevard tengah kampus yang bebas genangan.'
+      };
+
+      document.getElementById('route-distance').textContent = info.dist;
+      document.getElementById('route-duration').textContent = info.time;
+      document.getElementById('route-avoid-info').textContent = info.avoid;
+
+      const steps = [
+        `Mulai dari <strong>${start.name}</strong> menuju jalur pedestrian utama yang lebih tinggi.`,
+        `Belok mengikuti koridor <strong>Lapangan Rektorat – Timur GKU</strong> (menghindari genangan merah).`,
+        `Lanjutkan lurus melewati selasar aman menuju <strong>${end.name}</strong>.`
+      ];
+      document.getElementById('route-steps').innerHTML = steps.map((s, idx) => `
+        <li class="flex items-start gap-2.5 rounded-xl bg-slate-50 p-2.5 border border-slate-100">
+          <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-navy-900 text-[10px] font-bold text-white">${idx + 1}</span>
+          <span class="text-slate-700 leading-snug">${s}</span>
+        </li>
+      `).join('');
+
+      if (notify) showToast(`Rute aman menuju ${end.name} berhasil diperbarui!`);
+    }
+
+    // Form Pelaporan Terpadu
+    document.getElementById('incident-form').onsubmit = e => {
+      e.preventDefault();
+      const cat = document.getElementById('incident-category').value;
+      const level = document.getElementById('incident-flood-level').value;
+      const loc = document.getElementById('incident-location').value;
+      const desc = document.getElementById('incident-desc').value;
+
+      const finalCategory = cat === 'Genangan Air / Banjir' ? `${cat} — ${level.split(' ')[0]}` : cat;
+
+      reports.unshift({
+        category: finalCategory,
+        location: loc,
+        time: new Date().toLocaleString('id-ID'),
+        status: 'Menunggu Verifikasi',
+        desc: desc
+      });
+
+      document.getElementById('stat-total').textContent = reports.length;
+      renderReports();
+      e.target.reset();
+      toggleFloodLevelField();
+      showView('riwayat');
+      showToast('Laporan berhasil dikirim ke Command Center & Peta Pantau!');
+    };
+
+    function renderReports() {
+      document.getElementById('report-list').innerHTML = reports.map(r => `
+        <div class="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-[11px] font-bold text-navy-700">${r.location}</p>
+              <h3 class="mt-1 text-base font-bold text-navy-950">${r.category}</h3>
+            </div>
+            <span class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 shrink-0">${r.status}</span>
+          </div>
+          <p class="mt-3 text-xs leading-relaxed text-slate-600">${r.desc}</p>
+          <p class="mt-3 border-t border-slate-100 pt-3 text-[11px] text-slate-400">${r.time}</p>
+        </div>
+      `).join('');
+    }
+
+    // Inisialisasi Awal
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      document.getElementById('flood-preview-list').innerHTML = floodPoints.map(f => `
+        <div onclick="openSafeRouteFromOrigin('${f.id}')" class="cursor-pointer rounded-2xl border border-slate-200 bg-slate-50/70 p-3 hover:border-navy-800 hover:bg-white transition">
+          <div class="flex items-center justify-between">
+            <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold ${f.badgeBg}">Genangan ${f.level}</span>
+            <span class="text-[10px] font-semibold text-slate-500">${f.height}</span>
+          </div>
+          <p class="mt-1 text-xs font-extrabold text-navy-950">${f.name}</p>
+          <p class="mt-0.5 text-[11px] text-slate-500 truncate">${f.desc}</p>
+        </div>
+      `).join('');
+      renderReports();
+    });
+  </script>
+</body>
+</html>
